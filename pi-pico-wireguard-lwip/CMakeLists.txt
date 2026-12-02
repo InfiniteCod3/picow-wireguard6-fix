@@ -9,32 +9,28 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_subdirectory(src/crypto)
 
-pico_sdk_init()
-add_library(pico_wireguard
-  src/crypto.c
-  src/wireguard.c
-  src/wireguardif.c
-  src/wireguard-platform.c
+add_library(pico_wireguard INTERFACE)
+
+target_sources(pico_wireguard INTERFACE
+  ${CMAKE_CURRENT_LIST_DIR}/src/crypto.c
+  ${CMAKE_CURRENT_LIST_DIR}/src/wireguard.c
+  ${CMAKE_CURRENT_LIST_DIR}/src/wireguardif.c
+  ${CMAKE_CURRENT_LIST_DIR}/src/wireguard-platform.c
 )
 
 # use μNaCl
-target_compile_definitions(pico_wireguard PUBLIC USE_mNaCl)
+target_compile_definitions(pico_wireguard INTERFACE USE_mNaCl)
 
-target_include_directories(pico_wireguard PRIVATE
+target_include_directories(pico_wireguard INTERFACE
   ${CMAKE_CURRENT_LIST_DIR}/src
 )
 
-target_link_libraries(pico_wireguard
-  pico_lwip_nosys
+target_link_libraries(pico_wireguard INTERFACE
   pico_wireguard_crypto
   pico_stdlib
-  pico_lwip_arch_headers
-  pico_lwip_arch
-  pico_lwip_api
-  pico_lwip
+  pico_rand
+  hardware_sync
 )
-
-target_link_libraries(pico_stdlib)
 
 get_property(dirs DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY INCLUDE_DIRECTORIES)
 foreach(dir ${dirs})

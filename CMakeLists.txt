@@ -46,8 +46,6 @@ target_link_libraries(wireguard6_cidlo
     hardware_adc
 )
 
-target_link_libraries(pico_stdlib)
-
 # volby pro linker
 target_link_options(wireguard6_cidlo PRIVATE -Xlinker --print-memory-usage)
 

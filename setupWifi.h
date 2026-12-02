@@ -25,7 +25,10 @@ int setup(uint32_t country, const char *ssid, const char *pass, uint32_t auth, c
         if (new_status != status)
         {
             status = new_status;
-            flashrate = flashrate / (status + 1);
+            if (status > 0)
+            {
+                flashrate = flashrate / (status + 1);
+            }
             printf("Stav připojení: %d %d\n", status, flashrate);
         }
         cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);

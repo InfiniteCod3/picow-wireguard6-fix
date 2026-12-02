@@ -4,8 +4,8 @@ if (DEFINED ENV{PICO_WIREGUARD_PATH} AND (NOT PICO_WIREGUARD_PATH))
 endif ()
 
 if (NOT PICO_WIREGUARD_PATH)
-  message(FATAL_ERROR "No pico wireguard found")
+    set(PICO_WIREGUARD_PATH "${CMAKE_CURRENT_LIST_DIR}/pi-pico-wireguard-lwip")
 endif ()
 
-add_subdirectory(${PICO_WIREGUARD_PATH} build/lib/pico_wireguard)
+add_subdirectory(${PICO_WIREGUARD_PATH} ${CMAKE_BINARY_DIR}/lib/pico_wireguard)
 

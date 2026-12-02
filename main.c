@@ -39,6 +39,7 @@
 #include <string.h>
 #include "pico/stdlib.h"
 #include "wireguardif.h"
+#include "wireguard-platform.h"
 #include "pico/cyw43_arch.h"
 #include "flash_utils.h"
 #include "hardware/flash.h"
@@ -141,10 +142,13 @@ void connect_wireguard()
   
   wg.private_key = MUJ_PRIVKEY;
   wg.listen_port = 51881;
-  wg.bind_netif  = NULL;
+  wg.bind_netif  = netif_default;
 
+  cyw43_arch_lwip_begin();
   wg_netif = netif_add(&wg_netif_struct, &wg, &wireguardif_init, &ip6_input);
-  netif_add_ip6_address(wg_netif, &ipaddr, NETIF_NO_INDEX );
+  if (netif_add_ip6_address(wg_netif, &ipaddr, &route_idx) == ERR_OK && route_idx >= 0) {
+    netif_ip6_addr_set_state(wg_netif, route_idx, IP6_ADDR_PREFERRED);
+  }
   netif_set_up(wg_netif);
   
   wireguardif_peer_init(&peer);
@@ -162,7 +166,8 @@ void connect_wireguard()
       !ip_addr_isany(&peer.endpoint_ip)) {
     err_t e = wireguardif_connect(wg_netif, wireguard_peer_index);
     printf("wireguardif_connect %s\n",error_to_string(e));
-  }  
+  }
+  cyw43_arch_lwip_end();
 }
 // --------------------------------------------------------------------------------------------
 // OLED displej
@@ -387,6 +392,7 @@ void recv(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr,
         uint8_t seconds_buf[4];
         pbuf_copy_partial(p, seconds_buf, sizeof(seconds_buf), 40);
         uint32_t seconds_since_1900 = seconds_buf[0] << 24 | seconds_buf[1] << 16 | seconds_buf[2] << 8 | seconds_buf[3];
+        wireguard_platform_set_utc_time((uint64_t)(seconds_since_1900 - 2208988800UL), 0);
         time_t seconds_since_1970 = seconds_since_1900 - 2208988800 + TIMEZONE;
         struct tm *datetime = gmtime(&seconds_since_1970);
         setRTC(datetime);
@@ -413,6 +419,8 @@ bool pollSNTP(struct timeStatus *tstatus)
 // získání IP adresy NTP serveru z DNS
 void dns_found(const char *name, const ip6_addr_t *ip, void *arg)
 {
+    if (ip == NULL)
+        return;
     struct timeStatus *tstatus = (struct timeStatus *)arg;
     printf("IP NTP serveru z DNS %s\n", ip6addr_ntoa(ip));
     struct udp_pcb *pcb = udp_new_ip_type(6);
@@ -453,7 +461,12 @@ void cancelSNTP(struct timeStatus *tstatus)
 {
     if (tstatus != NULL)
     {
-        udp_remove(tstatus->pcb);
+        if (tstatus->pcb != NULL)
+        {
+            cyw43_arch_lwip_begin();
+            udp_remove(tstatus->pcb);
+            cyw43_arch_lwip_end();
+        }
         free(tstatus);
         tstatus = NULL;
         printf("zrušeno\n");
@@ -466,45 +479,50 @@ static struct udp_pcb *pcb_mereni;
 
 void setup_udp_pcb()
 {
-    pcb_mereni = udp_new_ip_type(6);
+    ip_addr_t wg_local_ip;
+    ip6addr_aton(WG_ADDRESS, &wg_local_ip);
+    cyw43_arch_lwip_begin();
+    pcb_mereni = udp_new_ip_type(IPADDR_TYPE_V6);
+    udp_bind_netif(pcb_mereni, wg_netif);
+    udp_bind(pcb_mereni, &wg_local_ip, 0);
+    cyw43_arch_lwip_end();
 }
 
 // poslání naměřené teploty wireguardem na server
 int posli_mereni(float teplota)
 {
-char moje_ip_buf[64];
 char message[256];
-ip6_addr_t moje_ip;
 ip6_addr_t ip_kam;
-ip_addr_t curwip;
-uint16_t  curwport;
+ip_addr_t curwip = {0};
+uint16_t  curwport = 0;
 int len;
 
-    printf("MojeIP: %s ", ip6addr_ntoa(netif_ip6_addr(wg_netif,1)));
-    sprintf(moje_ip_buf,"%s", ip6addr_ntoa(netif_ip6_addr(wg_netif,1)));
-    ip6addr_aton(moje_ip_buf, &moje_ip);
-    IP_SET_TYPE_VAL(&moje_ip, IPADDR_TYPE_V6);
     ip6addr_aton(KAM_POSLAT, &ip_kam);
     IP_SET_TYPE_VAL(&ip_kam, IPADDR_TYPE_V6);
+    printf("MojeIP: %s ", ip6addr_ntoa(netif_ip6_addr(wg_netif, 0)));
     printf("IPv6 adresa na posílání: %s ", ip6addr_ntoa(&ip_kam));
-    err_t e = 0;
-    err_t ew = wireguardif_peer_is_up(wg_netif, wireguard_peer_index, &curwip, &curwport);
-    printf("peer %s %d %s: ",ip6addr_ntoa(&curwip), curwport, error_to_string(ew));
 
-    err_t er = udp_connect( pcb_mereni, &ip_kam, MERENI_PORT);
-    e += er;
-    printf("udp_connect %s: ", error_to_string(er));
-    memset(message,'\0',256);     
-    sprintf(message, "Teplota: %5.1f ˚C\n", teplota);
-    len = strlen(message);
-    struct pbuf *p = pbuf_alloc(PBUF_TRANSPORT, len+1, PBUF_RAM);
-    snprintf(p->payload, len+1, "%s", message);
-    err_t er2 = udp_send(pcb_mereni,p);
-    e += er2;
-    pbuf_free(p);
-    printf("Poslal jsem: 'Teplota: %5.1f ˚C', %s\n", teplota, error_to_string(er2));
-    udp_disconnect(pcb_mereni);
-    return e;
+    cyw43_arch_lwip_begin();
+    err_t ew = wireguardif_peer_is_up(wg_netif, wireguard_peer_index, &curwip, &curwport);
+    err_t er2 = ew;
+    if (ew == ERR_OK) {
+        memset(message,'\0',256);     
+        sprintf(message, "Teplota: %5.1f ˚C\n", teplota);
+        len = strlen(message);
+        struct pbuf *p = pbuf_alloc(PBUF_TRANSPORT, len, PBUF_RAM);
+        if (p != NULL) {
+            memcpy(p->payload, message, len);
+            er2 = udp_sendto(pcb_mereni, p, &ip_kam, MERENI_PORT);
+            pbuf_free(p);
+        } else {
+            er2 = ERR_MEM;
+        }
+    }
+    cyw43_arch_lwip_end();
+
+    printf("peer %s %d %s: Poslal jsem: 'Teplota: %5.1f ˚C', %s\n",
+           ip6addr_ntoa(&curwip), curwport, error_to_string(ew), teplota, error_to_string(er2));
+    return er2;
 }
 // ----------------------------------------------------------------------------------------
 int main()
@@ -603,7 +621,7 @@ char buf4[80];
         while (true)
         {
             struct timeStatus *tstatus = getSNTP();
-            sleep_ms(500);
+            sleep_ms(2000);
             if (pollSNTP(tstatus))
                 break;
             cancelSNTP(tstatus);

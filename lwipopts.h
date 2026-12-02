@@ -19,13 +19,13 @@
 #define MEM_LIBC_MALLOC 0
 #endif
 #define MEM_ALIGNMENT 4
-#define MEM_SIZE 4000
+#define MEM_SIZE 8192
 #define MEMP_NUM_TCP_SEG 32
 #define MEMP_NUM_ARP_QUEUE 10
 #define PBUF_POOL_SIZE 24
-#define LWIP_ARP 1
+#define LWIP_ARP 0
 #define LWIP_ETHERNET 1
-#define LWIP_ICMP 1
+#define LWIP_ICMP 0
 #define LWIP_RAW 1
 #define TCP_WND (8 * TCP_MSS)
 #define TCP_MSS 1460
@@ -46,7 +46,7 @@
 #define LWIP_IPV6 1
 #define LWIP_IPV6_AUTOCONFIG 1
 #define LWIP_ND6_RDNSS_MAX_DNS_SERVERS 2
-#define LWIP_IPV6_FORWARD 1
+#define LWIP_IPV6_FORWARD 0
 #define LWIP_TCP 0
 #define LWIP_UDP 1
 #define LWIP_DNS 1
@@ -54,7 +54,8 @@
 #define LWIP_NETIF_TX_SINGLE_PBUF 1
 #define DHCP_DOES_ARP_CHECK 0
 #define LWIP_DHCP_DOES_ACD_CHECK 0
-#define DNS_TABLE_SIZE 1
+#define DNS_TABLE_SIZE 4
+#define MEMP_NUM_SYS_TIMEOUT (LWIP_NUM_SYS_TIMEOUT_INTERNAL + 3)
 
 #ifndef NDEBUG
 #define LWIP_DEBUG 1
@@ -85,7 +86,7 @@
 #define TCP_FR_DEBUG        LWIP_DBG_OFF
 #define TCP_QLEN_DEBUG      LWIP_DBG_OFF
 #define TCP_RST_DEBUG       LWIP_DBG_OFF
-#define UDP_DEBUG           LWIP_DBG_ON
+#define UDP_DEBUG           LWIP_DBG_OFF
 #define TCPIP_DEBUG         LWIP_DBG_OFF
 #define PPP_DEBUG           LWIP_DBG_OFF
 #define SLIP_DEBUG          LWIP_DBG_OFF
