@@ -1,0 +1,10 @@
+build/
+build_dual/
+tests/build/
+*.elf
+*.uf2
+*.bin
+*.hex
+*.map
+*.dis
+
